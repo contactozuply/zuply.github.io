@@ -133,79 +133,189 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // 3b. VALIDACIÓN EN VIVO DE NOMBRE Y EMAIL ───
-// Dominios con errores de tipeo frecuentes -> sugerencia
+// Reglas del correo (las mismas se verifican de nuevo en el servidor / Apps Script):
+//  1 una sola @ · 2 máx. 64 antes de la @, 255 después, 320 en total · 3 sin espacios
+//  4 antes de la @: letras sin tilde, números, punto, guion, guion bajo y + · 5 sin punto al inicio/final ni ".."
+//  6 sin tildes, ñ, comillas, paréntesis, barras, etc. · 7 dominio con extensión válida y que reciba correo (DNS MX)
+//  8 partes del dominio: letras, números y guion, sin guion al inicio/final · 9 dominio sin ".." ni punto al inicio/final
+
 const SUGERENCIAS_DOMINIO = {
   'gmial.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com',
   'gmail.co': 'gmail.com', 'gmail.cl': 'gmail.com', 'gmail.con': 'gmail.com', 'gmaill.com': 'gmail.com',
+  'gmail.cm': 'gmail.com', 'gmail.om': 'gmail.com',
   'hotmial.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmail.co': 'hotmail.com', 'hotmail.con': 'hotmail.com',
   'outlok.com': 'outlook.com', 'outlook.co': 'outlook.com', 'outlook.con': 'outlook.com',
   'yaho.com': 'yahoo.com', 'yahoo.co': 'yahoo.com', 'yahoo.con': 'yahoo.com', 'icloud.co': 'icloud.com'
 };
 
-// Devuelve { error, sugerencia } explicando qué está mal en el correo
+const LOCAL_PERMITIDO = /^[A-Za-z0-9._+-]$/;
+const DOMINIO_PERMITIDO = /^[A-Za-z0-9.-]$/;
+
+function primerCaracterInvalido(texto, patron) {
+  for (const ch of texto) { if (!patron.test(ch)) return ch; }
+  return null;
+}
+
+function describirCaracter(ch) {
+  if (/[áéíóúÁÉÍÓÚüÜ]/.test(ch)) return '«' + ch + '» (no se permiten tildes)';
+  if (/[ñÑ]/.test(ch)) return '«' + ch + '» (no se permite la ñ)';
+  if (ch === ',') return '«,» (¿quisiste poner un punto?)';
+  return '«' + ch + '»';
+}
+
+// Revisa las reglas de formato (1 a 6, 8 y 9). Devuelve { error, sugerencia }.
 function diagnosticarEmail(valor) {
   const email = valor.trim();
   if (!email) return { error: 'Escribe tu correo. Ejemplo: nombre@gmail.com' };
+  if (email.length > 320) return { error: 'El correo es demasiado largo (máximo 320 caracteres).' };
   if (/\s/.test(email)) return { error: 'El correo no puede tener espacios.' };
-  const partes = email.split('@');
-  if (partes.length === 1) return { error: 'Falta la @. Ejemplo: nombre@gmail.com' };
-  if (partes.length > 2) return { error: 'El correo tiene más de una @. Debe tener solo una.' };
-  const [usuario, dominio] = partes;
+
+  const arrobas = (email.match(/@/g) || []).length;
+  if (arrobas === 0) return { error: 'Falta la @. Ejemplo: nombre@gmail.com' };
+  if (arrobas > 1) return { error: 'El correo tiene ' + arrobas + ' @. Debe tener solo una.' };
+
+  const [usuario, dominio] = email.split('@');
+
+  // Antes de la @
   if (!usuario) return { error: 'Falta lo que va antes de la @. Ejemplo: nombre@gmail.com' };
+  if (usuario.length > 64) return { error: 'Lo que va antes de la @ es demasiado largo (' + usuario.length + ' caracteres; máximo 64).' };
+  const malLocal = primerCaracterInvalido(usuario, LOCAL_PERMITIDO);
+  if (malLocal) return { error: 'Antes de la @ hay un carácter no permitido: ' + describirCaracter(malLocal) + '. Usa letras, números, punto (.), guion (-), guion bajo (_) o +.' };
+  if (usuario.startsWith('.')) return { error: 'Lo que va antes de la @ no puede empezar con punto.' };
+  if (usuario.endsWith('.')) return { error: 'Lo que va antes de la @ no puede terminar con punto (justo antes de la @).' };
+  if (usuario.includes('..')) return { error: 'Antes de la @ hay dos puntos seguidos (..). Deja solo uno.' };
+
+  // Después de la @
   if (!dominio) return { error: 'Falta lo que va después de la @. Ejemplo: @gmail.com' };
-  if (!dominio.includes('.')) return { error: 'Falta el final del correo, por ejemplo .com o .cl (ej: @gmail.com)' };
-  if (dominio.startsWith('.') || dominio.includes('..')) return { error: 'Revisa lo que va después de la @: hay un punto de más.' };
-  const extension = dominio.split('.').pop();
-  if (extension.length < 2) return { error: 'El final del correo está incompleto. Debe terminar en algo como .com o .cl' };
-  if (!/^[a-zA-Z0-9.-]+$/.test(dominio)) return { error: 'Lo que va después de la @ tiene caracteres no válidos (tildes, ñ o símbolos).' };
-  if (email.length > 120) return { error: 'El correo es demasiado largo.' };
+  if (dominio.length > 255) return { error: 'Lo que va después de la @ es demasiado largo (máximo 255 caracteres).' };
+  const malDominio = primerCaracterInvalido(dominio, DOMINIO_PERMITIDO);
+  if (malDominio) return { error: 'Después de la @ hay un carácter no permitido: ' + describirCaracter(malDominio) + '. Solo se permiten letras, números, guion (-) y punto (.).' };
+  if (dominio.startsWith('.')) return { error: 'Lo que va después de la @ no puede empezar con punto.' };
+  if (dominio.endsWith('.')) return { error: 'El correo no puede terminar con punto. Ejemplo: nombre@gmail.com' };
+  if (dominio.includes('..')) return { error: 'Después de la @ hay dos puntos seguidos (..). Deja solo uno.' };
+  if (!dominio.includes('.')) return { error: 'Falta la extensión después de la @, por ejemplo .com o .cl (ej: @gmail.com).' };
+
+  const partes = dominio.split('.');
+  for (const parte of partes) {
+    if (parte.length > 63) return { error: 'Una parte del dominio es demasiado larga (máximo 63 caracteres entre puntos).' };
+    if (parte.startsWith('-') || parte.endsWith('-')) return { error: 'Después de la @, «' + parte + '» no puede empezar ni terminar con guion (-).' };
+  }
+  const extension = partes[partes.length - 1];
+  if (!/^[A-Za-z]{2,63}$/.test(extension)) return { error: 'La extensión «.' + extension + '» no es válida. Debe ser solo letras, como .com, .cl u .org.' };
+
   const sugerido = SUGERENCIAS_DOMINIO[dominio.toLowerCase()];
   if (sugerido) return { error: '', sugerencia: usuario + '@' + sugerido };
   return { error: '' };
 }
 
-function validarCampo(id) {
+// Regla 7: ¿el dominio existe y recibe correo? (consulta DNS pública, registros MX)
+// Devuelve 'ok' | 'no_existe' | 'sin_correo' | 'desconocido' (si no se pudo consultar, NO se bloquea:
+// el servidor vuelve a verificar).
+const cacheDominios = new Map();
+async function verificarDominioCorreo(dominio) {
+  const clave = dominio.toLowerCase();
+  if (cacheDominios.has(clave)) return cacheDominios.get(clave);
+  const control = new AbortController();
+  const temporizador = setTimeout(() => control.abort(), 4000);
+  try {
+    const r = await fetch('https://dns.google/resolve?type=MX&name=' + encodeURIComponent(clave), { signal: control.signal });
+    if (!r.ok) return 'desconocido';
+    const d = await r.json();
+    let res;
+    if (d.Status === 3) {
+      res = 'no_existe';
+    } else if (d.Status !== 0) {
+      return 'desconocido';
+    } else {
+      const mx = (d.Answer || []).filter(a => a.type === 15);
+      const reciben = mx.filter(a => !/^0\s+\.?$/.test(String(a.data).trim())); // "0 ." = declara que NO recibe correo
+      res = reciben.length > 0 ? 'ok' : 'sin_correo';
+    }
+    cacheDominios.set(clave, res);
+    return res;
+  } catch (e) {
+    return 'desconocido';
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+function mensajeDominio(resultado, dominio) {
+  if (resultado === 'no_existe') return 'El dominio «' + dominio + '» no existe. Revisa lo que va después de la @.';
+  if (resultado === 'sin_correo') return 'El dominio «' + dominio + '» no recibe correos. Revisa lo que va después de la @.';
+  return '';
+}
+
+// Pinta (o limpia) el mensaje debajo de un campo. Si hay sugerencia, ofrece corregir con un clic.
+function pintarMensaje(id, error, sugerencia) {
   const input = document.getElementById(id);
   const msg = document.getElementById(id + '-error');
-  if (!input || !msg) return true;
-
-  let error = '';
-  let sugerencia = null;
-  if (id === 'nombre') {
-    if (!input.value.trim()) error = 'Escribe tu nombre.';
-  } else if (id === 'email') {
-    const r = diagnosticarEmail(input.value);
-    error = r.error;
-    sugerencia = r.sugerencia || null;
-  }
-
-  input.dataset.tocado = '1';
+  if (!input || !msg) return;
   msg.textContent = '';
-  if (error) {
-    msg.textContent = error;
-  } else if (sugerencia) {
-    // Aviso amable (no bloquea): ofrece corregir con un clic
-    msg.append('¿Quisiste decir ');
+  if (error) msg.append(error);
+  if (sugerencia) {
+    msg.append((error ? ' ' : '') + '¿Quisiste decir ');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = sugerencia;
-    btn.addEventListener('click', () => { input.value = sugerencia; validarCampo(id); });
+    btn.addEventListener('click', () => { input.value = sugerencia; validarCampo(id, true); });
     msg.append(btn, '?');
   }
   msg.classList.toggle('visible', Boolean(error || sugerencia));
   input.classList.toggle('invalid', Boolean(error));
   input.setAttribute('aria-invalid', error ? 'true' : 'false');
-  return !error;
+}
+
+// Validación de formato (instantánea). Si conDominio = true, además consulta el DNS en segundo plano.
+let consultaVigente = 0;
+function validarCampo(id, conDominio) {
+  const input = document.getElementById(id);
+  if (!input) return true;
+  input.dataset.tocado = '1';
+
+  if (id === 'nombre') {
+    const error = input.value.trim() ? '' : 'Escribe tu nombre.';
+    pintarMensaje(id, error, null);
+    return !error;
+  }
+
+  const r = diagnosticarEmail(input.value);
+  pintarMensaje(id, r.error, r.sugerencia || null);
+  if (!r.error && conDominio) {
+    const dominio = input.value.trim().split('@')[1];
+    const miConsulta = ++consultaVigente;
+    verificarDominioCorreo(dominio).then(res => {
+      if (miConsulta !== consultaVigente) return; // el usuario ya cambió el correo
+      const errDominio = mensajeDominio(res, dominio);
+      if (errDominio) pintarMensaje(id, errDominio, r.sugerencia || null);
+    });
+  }
+  return !r.error;
+}
+
+// Validación completa del correo antes de enviar (formato + dominio). Devuelve true/false.
+async function validarEmailCompleto() {
+  const input = document.getElementById('email');
+  if (!validarCampo('email', false)) return false;
+  const dominio = input.value.trim().split('@')[1];
+  const res = await verificarDominioCorreo(dominio);
+  const errDominio = mensajeDominio(res, dominio);
+  if (errDominio) {
+    const r = diagnosticarEmail(input.value);
+    pintarMensaje('email', errDominio, r.sugerencia || null);
+    return false;
+  }
+  return true;
 }
 
 function activarValidacionEnVivo() {
   ['nombre', 'email'].forEach(id => {
     const input = document.getElementById(id);
     if (!input) return;
-    // Al salir del campo: revisar y explicar el error
-    input.addEventListener('blur', () => { if (input.value.trim()) validarCampo(id); });
+    // Al salir del campo: revisar formato y (para el correo) que el dominio exista
+    input.addEventListener('blur', () => { if (input.value.trim()) validarCampo(id, true); });
     // Mientras escribe: si ya mostramos un error, se actualiza y desaparece apenas queda bien
-    input.addEventListener('input', () => { if (input.dataset.tocado) validarCampo(id); });
+    input.addEventListener('input', () => { if (input.dataset.tocado) validarCampo(id, false); });
   });
   ['region', 'comuna'].forEach(id => {
     const el = document.getElementById(id);
@@ -256,8 +366,18 @@ async function handleSignup() {
 
   const boton = document.querySelector('.btn-signup');
   const textoOriginalBoton = boton.innerHTML;
-  boton.innerHTML = '⌛ Procesando...';
   boton.disabled = true;
+
+  // Regla 7: verificar que el dominio del correo exista y reciba correos
+  boton.innerHTML = '⌛ Verificando correo...';
+  const emailOk = await validarEmailCompleto();
+  if (!emailOk) {
+    boton.innerHTML = textoOriginalBoton;
+    boton.disabled = false;
+    emailInput.focus();
+    return;
+  }
+  boton.innerHTML = '⌛ Procesando...';
 
   try {
     const datosFormulario = {
@@ -280,6 +400,14 @@ async function handleSignup() {
 
     // Antes se mostraba "éxito" sin revisar la respuesta: si el servidor fallaba, el lead se perdía en silencio.
     if (resultado.status !== 'success') {
+      // Si el servidor rechazó el correo, mostramos su explicación debajo del campo email
+      if (resultado.code === 'email') {
+        pintarMensaje('email', resultado.message, null);
+        emailInput.focus();
+        boton.innerHTML = textoOriginalBoton;
+        boton.disabled = false;
+        return;
+      }
       throw new Error('Respuesta no exitosa del servidor');
     }
 
