@@ -128,7 +128,90 @@ document.addEventListener("DOMContentLoaded", () => {
     entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
   }, { threshold: 0.1 });
   reveals.forEach(el => revealObserver.observe(el));
+
+  activarValidacionEnVivo();
 });
+
+// 3b. VALIDACIÓN EN VIVO DE NOMBRE Y EMAIL ───
+// Dominios con errores de tipeo frecuentes -> sugerencia
+const SUGERENCIAS_DOMINIO = {
+  'gmial.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com',
+  'gmail.co': 'gmail.com', 'gmail.cl': 'gmail.com', 'gmail.con': 'gmail.com', 'gmaill.com': 'gmail.com',
+  'hotmial.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmail.co': 'hotmail.com', 'hotmail.con': 'hotmail.com',
+  'outlok.com': 'outlook.com', 'outlook.co': 'outlook.com', 'outlook.con': 'outlook.com',
+  'yaho.com': 'yahoo.com', 'yahoo.co': 'yahoo.com', 'yahoo.con': 'yahoo.com', 'icloud.co': 'icloud.com'
+};
+
+// Devuelve { error, sugerencia } explicando qué está mal en el correo
+function diagnosticarEmail(valor) {
+  const email = valor.trim();
+  if (!email) return { error: 'Escribe tu correo. Ejemplo: nombre@gmail.com' };
+  if (/\s/.test(email)) return { error: 'El correo no puede tener espacios.' };
+  const partes = email.split('@');
+  if (partes.length === 1) return { error: 'Falta la @. Ejemplo: nombre@gmail.com' };
+  if (partes.length > 2) return { error: 'El correo tiene más de una @. Debe tener solo una.' };
+  const [usuario, dominio] = partes;
+  if (!usuario) return { error: 'Falta lo que va antes de la @. Ejemplo: nombre@gmail.com' };
+  if (!dominio) return { error: 'Falta lo que va después de la @. Ejemplo: @gmail.com' };
+  if (!dominio.includes('.')) return { error: 'Falta el final del correo, por ejemplo .com o .cl (ej: @gmail.com)' };
+  if (dominio.startsWith('.') || dominio.includes('..')) return { error: 'Revisa lo que va después de la @: hay un punto de más.' };
+  const extension = dominio.split('.').pop();
+  if (extension.length < 2) return { error: 'El final del correo está incompleto. Debe terminar en algo como .com o .cl' };
+  if (!/^[a-zA-Z0-9.-]+$/.test(dominio)) return { error: 'Lo que va después de la @ tiene caracteres no válidos (tildes, ñ o símbolos).' };
+  if (email.length > 120) return { error: 'El correo es demasiado largo.' };
+  const sugerido = SUGERENCIAS_DOMINIO[dominio.toLowerCase()];
+  if (sugerido) return { error: '', sugerencia: usuario + '@' + sugerido };
+  return { error: '' };
+}
+
+function validarCampo(id) {
+  const input = document.getElementById(id);
+  const msg = document.getElementById(id + '-error');
+  if (!input || !msg) return true;
+
+  let error = '';
+  let sugerencia = null;
+  if (id === 'nombre') {
+    if (!input.value.trim()) error = 'Escribe tu nombre.';
+  } else if (id === 'email') {
+    const r = diagnosticarEmail(input.value);
+    error = r.error;
+    sugerencia = r.sugerencia || null;
+  }
+
+  input.dataset.tocado = '1';
+  msg.textContent = '';
+  if (error) {
+    msg.textContent = error;
+  } else if (sugerencia) {
+    // Aviso amable (no bloquea): ofrece corregir con un clic
+    msg.append('¿Quisiste decir ');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = sugerencia;
+    btn.addEventListener('click', () => { input.value = sugerencia; validarCampo(id); });
+    msg.append(btn, '?');
+  }
+  msg.classList.toggle('visible', Boolean(error || sugerencia));
+  input.classList.toggle('invalid', Boolean(error));
+  input.setAttribute('aria-invalid', error ? 'true' : 'false');
+  return !error;
+}
+
+function activarValidacionEnVivo() {
+  ['nombre', 'email'].forEach(id => {
+    const input = document.getElementById(id);
+    if (!input) return;
+    // Al salir del campo: revisar y explicar el error
+    input.addEventListener('blur', () => { if (input.value.trim()) validarCampo(id); });
+    // Mientras escribe: si ya mostramos un error, se actualiza y desaparece apenas queda bien
+    input.addEventListener('input', () => { if (input.dataset.tocado) validarCampo(id); });
+  });
+  ['region', 'comuna'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { el.classList.remove('invalid'); mostrarError(''); });
+  });
+}
 
 // 4. ENVÍO DEL FORMULARIO DE REGISTRO DE LEADS ───
 async function handleSignup() {
@@ -142,23 +225,25 @@ async function handleSignup() {
   const regionText = regionInput.options[regionInput.selectedIndex]?.text || ''; 
   const comuna = comunaInput.value;
 
-  if (!nombre || !email || !regionInput.value || !comuna) {
-    [!nombre && 'nombre', !email && 'email', !regionInput.value && 'region', !comuna && 'comuna'].forEach(id => {
-      if (!id) return;
-      const el = document.getElementById(id);
-      if (el) {
-        el.style.borderColor = '#ff4757';
-        el.style.animation = 'shake 0.4s ease';
-        setTimeout(() => { el.style.borderColor = ''; el.style.animation = ''; }, 1200);
-      }
-    });
-    return;
-  }
+  // Valida todo y muestra cada error debajo de su campo
+  const okNombre = validarCampo('nombre');
+  const okEmail = validarCampo('email');
+  let okUbicacion = true;
+  [regionInput, comunaInput].forEach(el => {
+    if (!el.value) {
+      okUbicacion = false;
+      el.classList.add('invalid');
+      el.style.animation = 'shake 0.4s ease';
+      setTimeout(() => { el.style.animation = ''; }, 450);
+    } else {
+      el.classList.remove('invalid');
+    }
+  });
 
-  const emailRx = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
-  if (!emailRx.test(email) || email.length > 120 || nombre.length > 80) {
-    emailInput.style.borderColor = '#ff4757';
-    setTimeout(() => emailInput.style.borderColor = '', 1200);
+  if (!okNombre || !okEmail || !okUbicacion) {
+    if (!okUbicacion && okNombre && okEmail) mostrarError('Selecciona tu región y tu comuna.');
+    const primero = !okNombre ? nombreInput : (!okEmail ? emailInput : (!regionInput.value ? regionInput : comunaInput));
+    primero.focus();
     return;
   }
 

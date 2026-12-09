@@ -303,6 +303,32 @@ body::before {
 .consent-row details { display: inline; }
 .consent-row summary { display: inline; color: var(--green); cursor: pointer; font-weight: 700; }
 .consent-row .consent-detail { display: block; margin-top: 8px; font-size: 12px; color: rgba(255,255,255,0.45); }
+/* Campo con mensaje de error debajo */
+.field { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-error {
+  display: none;
+  color: #ff8a8a;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  padding-left: 4px;
+}
+.field-error.visible { display: block; }
+.field-error button {
+  background: none; border: none; padding: 0;
+  color: var(--green); font: inherit; font-weight: 900;
+  text-decoration: underline; cursor: pointer;
+}
+.form-box input.invalid, .form-box select.invalid {
+  border-color: #ff4757;
+  box-shadow: 0 0 0 3px rgba(255, 71, 87, 0.15);
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
 .hp-field { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
 .form-error { display: none; color: #ff6b6b; font-size: 13px; font-weight: 700; text-align: center; }
 
@@ -647,8 +673,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             
         <div class="form-group">
           <div class="input-row">
-            <input type="text" id="nombre" placeholder="Tu nombre" required>
-            <input type="email" id="email" placeholder="tu@email.com" required>
+            <div class="field">
+              <input type="text" id="nombre" placeholder="Tu nombre" maxlength="80" autocomplete="given-name" aria-describedby="nombre-error" required>
+              <small class="field-error" id="nombre-error" role="alert"></small>
+            </div>
+            <div class="field">
+              <input type="email" id="email" placeholder="tu@email.com" maxlength="120" autocomplete="email" inputmode="email" aria-describedby="email-error" required>
+              <small class="field-error" id="email-error" role="alert"></small>
+            </div>
           </div>
     
           <select id="region" required onchange="filtrarComunas()">
