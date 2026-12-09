@@ -1,6 +1,7 @@
 // formulario.js - Zuply Lógica Segura y Centralizada
 
 const SCRIPT_URL_SEGURO = "https://script.google.com/macros/s/AKfycbzxQoAhYD1jmBBdpWoqEIxcOqb8xGjMy_55mQ4_BOU1rNvP2Dyuuozxvy3G2imm-JC_qg/exec";
+const CONSENT_VERSION = "2026-12-08"; // cambiar cuando cambie el texto del aviso de privacidad
 
 // 1. BASE DE DATOS NACIONAL Y FILTRADO DINÁMICO ───
 // 👇 Diccionario de datos real con las 16 regiones y todas las comunas de Chile
@@ -110,8 +111,12 @@ document.addEventListener("DOMContentLoaded", () => {
       if (entries[0].isIntersecting) {
         loadCounter();
         cntObserver.disconnect();
-        // Polling discreto cada 5 segundos
-        setInterval(loadCounter, 5000);
+        // Refresco cada 60 s y solo si la pestaña está visible (antes: cada 5 s,
+        // lo que saturaba el límite de ejecuciones simultáneas de Apps Script
+        // y podía hacer fallar el registro de leads en horas peak).
+        setInterval(() => {
+          if (document.visibilityState === 'visible') loadCounter();
+        }, 60000);
       }
     });
     cntObserver.observe(cntEl);
@@ -150,49 +155,64 @@ async function handleSignup() {
     return;
   }
 
-  const emailRx = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRx.test(email)) {
+  const emailRx = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+  if (!emailRx.test(email) || email.length > 120 || nombre.length > 80) {
     emailInput.style.borderColor = '#ff4757';
     setTimeout(() => emailInput.style.borderColor = '', 1200);
     return;
   }
-  
+
+  const consentInput = document.getElementById('consent');
+  if (!consentInput || !consentInput.checked) {
+    mostrarError('Para avisarte necesitamos que aceptes el uso de tus datos.');
+    return;
+  }
+  mostrarError('');
+
   const boton = document.querySelector('.btn-signup');
   const textoOriginalBoton = boton.innerHTML;
   boton.innerHTML = '⌛ Procesando...';
   boton.disabled = true;
 
   try {
-    // 1. Creamos el objeto estructurado en formato JSON
     const datosFormulario = {
       tipo: 'lead',
       nombre: nombre,
       email: email,
       region: regionText,
-      comuna: comuna
+      comuna: comuna,
+      consent: true,
+      consentVersion: CONSENT_VERSION,
+      website: (document.getElementById('website') || {}).value || '' // campo trampa
     };
 
-    // 2. Lo enviamos como JSON real al Apps Script
-    await fetch(SCRIPT_URL_SEGURO, {
+    const resp = await fetch(SCRIPT_URL_SEGURO, {
       method: 'POST',
-      mode: 'cors', 
-      headers: { 
-        'Content-Type': 'text/plain;charset=utf-8' // Clave para evitar bloqueos de CORS en Google
-      },
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita el preflight CORS
       body: JSON.stringify(datosFormulario)
     });
+    const resultado = await resp.json();
 
-    // Cambiar estados visuales (Éxito)
+    // Antes se mostraba "éxito" sin revisar la respuesta: si el servidor fallaba, el lead se perdía en silencio.
+    if (resultado.status !== 'success') {
+      throw new Error('Respuesta no exitosa del servidor');
+    }
+
     document.getElementById('form-content').style.display = 'none';
     document.getElementById('success-state').style.display = 'block';
-    if (typeof loadCounter === 'function') loadCounter();
+    loadCounter();
 
-  } 
-  
-  catch (error) {
+  } catch (error) {
     console.error('Error en registro:', error);
-    alert('Error en la conexión. Verifica tu acceso a internet.');
+    mostrarError('No pudimos registrarte. Revisa tus datos o inténtalo en unos minutos.');
     boton.innerHTML = textoOriginalBoton;
     boton.disabled = false;
-  } 
+  }
+}
+
+function mostrarError(msg) {
+  const el = document.getElementById('form-error');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
 }

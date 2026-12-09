@@ -14,7 +14,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Zuply — Tu despensa inteligente</title>
 <link rel="icon" type="image/png" href="Logos Zuply/ISO GRADIENT.png">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,600;0,700;0,900;1,700&display=swap\" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,600;0,700;0,900;1,700&display=swap" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -284,6 +284,27 @@ body::before {
   gap: 6px;
   margin-top: 18px;
 }
+
+/* CONSENTIMIENTO Y ANTI-BOT */
+.consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  line-height: 1.5;
+  text-align: left;
+}
+.consent-row input[type="checkbox"] {
+  width: 18px; height: 18px; min-width: 18px;
+  margin-top: 2px; padding: 0;
+  accent-color: var(--green);
+}
+.consent-row details { display: inline; }
+.consent-row summary { display: inline; color: var(--green); cursor: pointer; font-weight: 700; }
+.consent-row .consent-detail { display: block; margin-top: 8px; font-size: 12px; color: rgba(255,255,255,0.45); }
+.hp-field { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+.form-error { display: none; color: #ff6b6b; font-size: 13px; font-weight: 700; text-align: center; }
 
 /* SUCCESS STATE */
 #success-state {
@@ -654,6 +675,20 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <option value="" disabled selected>📍 Selecciona tu comuna</option>
           </select>
     
+          <!-- Campo trampa: invisible para personas, los bots lo llenan -->
+          <input type="text" id="website" name="website" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+          <label class="consent-row" for="consent">
+            <input type="checkbox" id="consent">
+            <span>Acepto que Zuply use mi nombre, email y comuna solo para avisarme del lanzamiento.
+              <details><summary>Ver aviso de privacidad</summary>
+                <span class="consent-detail">Responsable: Zuply. Finalidad única: avisarte del lanzamiento y de la disponibilidad por comuna. No vendemos ni cedemos tus datos. Puedes pedir acceso, corrección o eliminación cuando quieras escribiendo a contacto@zuply.cl (Ley N° 19.628).</span>
+              </details>
+            </span>
+          </label>
+
+          <div class="form-error" id="form-error"></div>
+
           <button type="button" class="btn-signup" onclick="handleSignup()">🔔 Avísame cuando esté lista</button>
         </div>
         <div class="lock-text">🔒 Sin spam. Solo te escribimos cuando Zuply esté lista. Prometido.</div>
@@ -786,7 +821,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <h4>¿Quieres ayudarnos a construir la app perfecta para ti? 🛠️</h4>
         <span>Responde 7 preguntas rápidas y ayúdanos a entender cómo compras. Te toma menos de 2 minutos y tu opinión forma Zuply directamente.</span>
       </div>
-      <a href="survey/index_survey.html" class="btn-survey">📋 Responder encuesta</a>
+      <a href="survey" class="btn-survey">📋 Responder encuesta</a>
     </div>
   </section>
 </div>
